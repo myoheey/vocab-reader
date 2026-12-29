@@ -9,7 +9,7 @@ const PASSWORD = '여기에 비밀번호';
 const TAB = '링크';
 const PAGE = 'https://word.sgenglish.kr/#';
 const MAX = 200;
-// 열 순서: 저장한 날짜, 주제, 링크 이름, 링크, 넘김 시간(초), 단어 수, 단어
+// 열 순서: 저장한 날짜, 주제, 링크 이름, 링크, 넘김 시간(초), 단어 수, 단어, 단어 순서(순서대로/무작위)
 
 function sheet_() { return SpreadsheetApp.getActive().getSheetByName(TAB); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -19,8 +19,8 @@ function words_(s) { return String(s).split(/[,\n]/).map(function (w) { return w
 function rows_() {
   const sh = sheet_(), n = sh.getLastRow() - 1;
   if (n < 1) return [];
-  return sh.getRange(2, 1, n, 7).getDisplayValues().map(function (r, i) {
-    return { row: i + 2, date: r[0], topic: r[1], name: r[2], sec: parseFloat(r[4]) || 1.5, words: words_(r[6]) };
+  return sh.getRange(2, 1, n, 8).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, date: r[0], topic: r[1], name: r[2], sec: parseFloat(r[4]) || 1.5, words: words_(r[6]), shuffle: r[7].trim() === '무작위' };
   }).filter(function (r) { return r.name; });
 }
 
@@ -28,7 +28,7 @@ function rows_() {
 function doGet(e) {
   const key = norm_((e && e.parameter && e.parameter.name) || '');
   const hit = key && rows_().filter(function (r) { return norm_(r.name) === key; })[0];
-  return out_(hit ? { ok: true, sec: hit.sec, words: hit.words.slice(0, MAX) } : { ok: false, error: 'notfound' });
+  return out_(hit ? { ok: true, sec: hit.sec, shuffle: hit.shuffle, words: hit.words.slice(0, MAX) } : { ok: false, error: 'notfound' });
 }
 
 // 만들기 화면: 목록 보기와 저장. 비밀번호가 있어야 한다
@@ -54,9 +54,9 @@ function doPost(e) {
     if (old && !q.overwrite) return out_({ ok: false, error: 'exists', item: old });
     const sh = sheet_(), row = old ? old.row : sh.getLastRow() + 1;
     const date = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
-    const range = sh.getRange(row, 1, 1, 7);
+    const range = sh.getRange(row, 1, 1, 8);
     range.setNumberFormat('@').setWrap(false);
-    range.setValues([[date, topic, name, PAGE + encodeURIComponent(name), String(sec), String(words.length), words.join(', ')]]);
+    range.setValues([[date, topic, name, PAGE + encodeURIComponent(name), String(sec), String(words.length), words.join(', '), q.shuffle ? '무작위' : '순서대로']]);
     SpreadsheetApp.flush();
     return out_({ ok: true, items: rows_() });
   } finally { lock.releaseLock(); }
