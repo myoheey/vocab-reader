@@ -7,7 +7,7 @@
 const PASSWORD = '여기에 비밀번호';
 
 const TAB = '링크';
-const PAGE = 'https://myoheey.github.io/vocab-reader/#';
+const PAGE = 'https://word.sgenglish.kr/#';
 const MAX = 200;
 // 열 순서: 저장한 날짜, 주제, 링크 이름, 링크, 넘김 시간(초), 단어 수, 단어
 
