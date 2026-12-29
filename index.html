@@ -58,8 +58,8 @@ button:disabled{opacity:.45;cursor:default}
 <div class="cols">
 <div><label for="words">단어 (한 줄에 하나씩) <span id="cnt"></span></label><textarea id="words" spellcheck="false" autocapitalize="off"></textarea></div>
 <div class="side">
-<div><label for="topic">주제</label><input id="topic" placeholder="예: 중2 1과 필수 단어" autocomplete="off"></div>
-<div><label for="nm">링크 이름</label><input id="nm" placeholder="예: day1, 101" autocapitalize="off" autocomplete="off" spellcheck="false"><p id="url"></p></div>
+<div><label for="topic">주제 (책 이름 + 번호, 띄어쓰기는 매번 똑같이)</label><input id="topic" placeholder="예: 워드마스터 하이스트1" autocomplete="off"></div>
+<div><label for="nm">링크 이름</label><input id="nm" placeholder="예: wmh1" autocapitalize="off" autocomplete="off" spellcheck="false"><p id="url"></p></div>
 <div><label for="sec">넘김 시간</label><div class="row"><span class="row" id="pre"></span><input id="sec" type="number" min="0.3" max="60" step="0.1" inputmode="decimal" value="1.5"><span>초</span></div></div>
 <div><label id="ol">단어 순서</label><div class="row" id="ord" role="group" aria-labelledby="ol"><button type="button" class="b2" data-o="0" aria-pressed="true">순서대로</button><button type="button" class="b2" data-o="1" aria-pressed="false">무작위</button></div><p id="omsg" hidden>시작할 때마다 순서가 새로 섞입니다.</p></div>
 <div><div class="row"><button class="b1" id="save">저장하고 링크 복사</button><button class="b2" id="over" hidden>기존 내용 바꾸기</button></div><p id="msg" role="status"></p></div>
