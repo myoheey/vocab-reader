@@ -21,6 +21,12 @@ p{margin:0 0 1.6em;font-size:clamp(16px,min(2.5cqw,5cqh),32px);word-break:keep-a
 #bar{position:fixed;left:16px;bottom:12px;display:flex;align-items:center;color:#404600;font-size:15px}
 #bar button{background:none;padding:0 10px}
 #n{padding:0 8px;font-variant-numeric:tabular-nums}
+#book{width:100%;max-height:100%;overflow-y:auto;padding:5cqh 5cqw 100px}
+#book h1{margin-bottom:.3em}#book p{margin-bottom:1.2em}
+#bl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,170px));gap:12px;justify-content:center;max-width:940px;margin:auto}
+#bl a{display:block;padding:16px 10px;background:#fff;border:1.5px solid #a9bd9f;border-radius:8px;color:#404600;text-decoration:none;overflow-wrap:anywhere}
+#bl a:hover{background:#404600;color:#fff}#bl b{display:block;font-size:26px;line-height:1.25}#bl span{font-size:15px}
+@media(max-width:700px){#bl{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* 만들기 */
 #make{max-width:1080px;margin:auto;padding:28px 20px 60px}
 #make h1{font-size:32px;margin:0 0 20px}#make h2{font-size:22px;margin:0}
@@ -42,7 +48,7 @@ button:disabled{opacity:.45;cursor:default}
 #saved>.row{justify-content:space-between}#make #q{width:260px}
 .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 0;border-bottom:1px solid #a9bd9f}
 .it strong{font-size:18px;overflow-wrap:anywhere}.it div div{overflow-wrap:anywhere}
-.bk{border-bottom:2px solid #a9bd9f;padding:6px 0}.bk summary{cursor:pointer;padding:12px 0;font-size:20px;overflow-wrap:anywhere}.bk summary span{font-size:16px;color:#404600}.bk>.b2{margin:0 0 6px}.bk .it:last-child{border-bottom:0}
+.bk{border-bottom:2px solid #a9bd9f;padding:6px 0}.bk summary{cursor:pointer;padding:12px 0;font-size:20px;overflow-wrap:anywhere}.bk summary span{font-size:16px;color:#404600}#saved .bb{justify-content:flex-start}#saved .bk>p{margin:6px 0;color:#404600;overflow-wrap:anywhere}.bk .it:last-child{border-bottom:0}
 @media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr);gap:18px}#make textarea{height:240px}.it{grid-template-columns:minmax(0,1fr)}#make #q{width:100%}}
 </style></head><body>
 <div id="make" hidden>
@@ -69,9 +75,10 @@ button:disabled{opacity:.45;cursor:default}
 <p>단어가 <span id="s1"></span>초 만에 다음으로 넘어갑니다.<br>넘어가기 전에 소리 내어 읽어야 합니다.<br>중간에 실수가 있어도 멈추지 말고 끝까지 읽어 나가세요.</p>
 <button class="go" id="start">시작하기</button></section>
 <div id="word" hidden></div>
+<section id="book" hidden><h1 id="bt"></h1><p>읽을 번호를 고르세요.</p><nav id="bl"></nav></section>
 <section id="end" hidden><h1>끝까지 읽었습니다!</h1><button class="go" id="again">다시 읽기</button></section>
 </main>
-<div id="bar"><button id="pause" hidden>일시정지</button><button id="full">전체 화면</button><span id="n" hidden></span></div>
+<div id="bar"><button id="tolist" hidden>목록으로</button><button id="pause" hidden>일시정지</button><button id="full">전체 화면</button><span id="n" hidden></span></div>
 <img id="logo" src="logo.png" alt="SG English Mentors">
 </div>
 <script>
@@ -83,27 +90,39 @@ const $=id=>document.getElementById(id);
 const norm=s=>s.normalize('NFC').trim().replace(/\s+/g,'-').toLowerCase();
 
 let WORDS=[],SHUFFLE=false,STEP=1500,i=-1,timer=0,paused=false,due=0,req=0;
-const view=s=>{for(const k of['load','ask','fail','intro','word','end'])$(k).hidden=k!==s;$('pause').hidden=$('n').hidden=s!=='word'};
+const view=s=>{for(const k of['load','ask','fail','intro','word','book','end'])$(k).hidden=k!==s;$('pause').hidden=$('n').hidden=s!=='word'};
 
 // 시트와 주고받기
 async function call(q){
   if(!API)throw Error('noapi');
   const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
   try{const r=await fetch(q.name&&!q.action?API+'?name='+encodeURIComponent(q.name):API,q.action?{method:'POST',body:JSON.stringify(q),signal:c.signal}:{signal:c.signal});return await r.json()}finally{clearTimeout(t)}}
+let BOOK=null;
+function openBook(){
+  $('bt').textContent=BOOK.d.book;$('bl').textContent='';
+  for(const x of BOOK.d.items){const a=document.createElement('a'),b=document.createElement('b'),s=document.createElement('span');
+    a.href='#'+encodeURIComponent(x.name);
+    b.textContent=(x.topic.startsWith(BOOK.d.book)?x.topic.slice(BOOK.d.book.length).replace(/^[\s\-_.,:·]+/,''):'')||x.topic;
+    s.textContent=x.count+'개 · '+x.sec+'초';a.append(b,s);$('bl').append(a)}
+  view('book')}
+$('tolist').onclick=()=>{if(BOOK)location.hash=encodeURIComponent(BOOK.key)};
 async function route(){
   clearTimeout(timer);i=-1;
   const hash=location.hash;let key;try{key=decodeURIComponent(hash.slice(1)).trim()}catch{key=hash.slice(1)}
   $('make').hidden=!!key;$('play').hidden=!key;
   if(!key){openMake();return}
+  $('tolist').hidden=!BOOK?.d.items.some(x=>norm(x.name)===norm(key));
+  if(BOOK&&norm(BOOK.key)===norm(key)){openBook();return}
   view('load');let d;
   try{d=await call({name:key})}catch{if(hash===location.hash)view('fail');return}
   if(hash!==location.hash)return;
+  if(d.ok&&d.items){BOOK={key,d};openBook();return}
   if(!d.ok||!d.words.length){$('askm').textContent=`'${key}' 이름의 단어 목록이 없습니다. 링크를 다시 확인해 주세요.`;view('ask');return}
   WORDS=d.words;SHUFFLE=d.shuffle===true;STEP=d.sec>=.3&&d.sec<=60?Math.round(d.sec*1000):1500;
   $('s1').textContent=STEP/1000;view('intro')}
 
 // 만들기
-let ITEMS=[],PW='';
+let ITEMS=[],PW='',BOOKS=false;
 const store={get(){try{return localStorage.getItem('vocab-pw')||''}catch{return''}},set(v){try{localStorage.setItem('vocab-pw',v)}catch{}}};
 const ERR={password:'비밀번호가 맞지 않습니다.',nopassword:'앱스 스크립트 첫 부분의 PASSWORD를 아직 바꾸지 않았습니다.',bad:'입력한 내용을 저장할 수 없습니다. 빈칸과 링크 이름을 확인해 주세요.',noapi:'아직 시트와 연결되지 않았습니다. 앱스 스크립트를 배포한 뒤 주소를 넣어 주세요.'};
 const why=e=>ERR[e?.message]||'시트에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
@@ -116,7 +135,7 @@ const copy=async t=>{try{await navigator.clipboard.writeText(t);return true}catc
 async function login(pw,quiet){
   $('login').hidden=false;$('panel').hidden=true;$('lmsg').textContent='확인하는 중입니다.';
   try{const d=await call({action:'list',pw});if(!d.ok)throw Error(d.error);
-    PW=pw;store.set(pw);ITEMS=d.items;$('login').hidden=true;$('panel').hidden=false;sync();draw()}
+    PW=pw;store.set(pw);ITEMS=d.items;BOOKS=d.books===true;$('login').hidden=true;$('panel').hidden=false;sync();draw()}
   catch(e){$('lmsg').textContent=quiet&&e.message==='password'?'':why(e)}}
 function openMake(){if(PW){login(PW);return}const p=store.get();if(p&&API)login(p,true);else{$('login').hidden=false;$('panel').hidden=true;$('lmsg').textContent=API?'':ERR.noapi}}
 $('login').onsubmit=e=>{e.preventDefault();if($('pw').value)login($('pw').value)};
@@ -151,6 +170,15 @@ async function save(overwrite){
 $('save').onclick=()=>save(false);$('over').onclick=()=>save(true);
 // 주제 끝의 번호(1, 1과, Day 1 등)를 떼면 책 이름이 된다
 const bookOf=t=>t.replace(/[\s\-_.,:·(]*(day|unit|lesson|chapter|part)?\s*\d+\s*(과|강|회|회차|일차|단원|차시)?\s*\)?$/i,'').trim()||t;
+const codeOf=n=>norm(n).replace(/-?\d+$/,'');
+// 책 페이지 이름을 정한다. 쓸 수 없으면 이유를 알려 준다
+function pageOf(g){
+  if(!BOOKS)return{why:'학생용 책 페이지를 쓰려면 앱스 스크립트를 새 버전으로 배포해 주세요.'};
+  const all=ITEMS.filter(x=>norm(bookOf(x.topic))===g.n),C=new Set(all.map(x=>codeOf(x.name))),code=[...C][0];
+  if(C.size>1||!code||all.some(x=>norm(x.name)===code))return{why:'링크 이름을 wmh1, wmh2처럼 같은 글자 뒤에 번호로 맞추면 책 페이지를 쓸 수 있습니다.'};
+  if(ITEMS.some(x=>norm(x.name)===code))return{why:`'${code}' 이름의 링크가 따로 있어 책 페이지로 쓸 수 없습니다.`};
+  if(ITEMS.some(x=>codeOf(x.name)===code&&norm(bookOf(x.topic))!==g.n))return{why:`다른 책의 링크 이름도 '${code}'로 시작합니다. 책마다 다른 이름을 써 주세요.`};
+  return{code}}
 const OPEN={};
 function item(x){
   const d=document.createElement('div');d.className='it';
@@ -174,11 +202,14 @@ function draw(){
   for(const g of B){
     g.L.sort((a,b)=>a.topic.localeCompare(b.topic,'ko',{numeric:true}));
     const d=document.createElement('details');d.className='bk';
-    d.innerHTML='<summary><strong></strong> <span></span></summary><button class="b2">책 전체 링크 복사</button>';
+    d.innerHTML='<summary><strong></strong> <span></span></summary><div class="row bb"><button class="b1">학생용 책 페이지 링크 복사</button><button class="b2">책 페이지 열기</button><button class="b2">번호별 링크 모두 복사</button></div><p></p>';
     d.querySelector('strong').textContent=g.k;d.querySelector('span').textContent=g.L.length+'개';
     d.open=q?true:OPEN[g.n]??B.length===1;
     d.ontoggle=()=>{if(!$('q').value.trim())OPEN[g.n]=d.open};
-    const b=d.querySelector('button');b.onclick=()=>flash(b,g.L.map(x=>x.topic+'\n'+linkOf(x.name)).join('\n\n'));
+    const[p,o,b]=d.querySelectorAll('button'),c=pageOf(g),note=d.querySelector('p');
+    p.disabled=o.disabled=!c.code;note.textContent=c.code?linkOf(c.code).replace(/#.*/,'#'+c.code):c.why;
+    p.onclick=()=>flash(p,linkOf(c.code));o.onclick=()=>{location.hash=encodeURIComponent(c.code)};
+    b.onclick=()=>flash(b,g.L.map(x=>x.topic+'\n'+linkOf(x.name)).join('\n\n'));
     d.append(...g.L.map(item));$('list').append(d)}}
 $('q').oninput=draw;
 
