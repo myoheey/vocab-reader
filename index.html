@@ -39,7 +39,7 @@ button:disabled{opacity:.45;cursor:default}
 #url{overflow-wrap:anywhere;color:#404600;font-weight:700}
 #msg{min-height:1.6em}#msg b{overflow-wrap:anywhere}
 #saved{margin-top:36px;border-top:2px solid #404600;padding-top:20px}
-#saved .row{justify-content:space-between}#make #q{width:260px}
+#saved>.row{justify-content:space-between}#make #q{width:260px}
 .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 0;border-bottom:1px solid #a9bd9f}
 .it strong{font-size:18px;overflow-wrap:anywhere}.it div div{overflow-wrap:anywhere}
 @media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr);gap:18px}#make textarea{height:240px}.it{grid-template-columns:minmax(0,1fr)}#make #q{width:100%}}
@@ -151,7 +151,7 @@ function draw(){
     const d=document.createElement('div');d.className='it';
     d.innerHTML='<div><strong></strong><div></div></div><div class="row"><button class="b2">링크 복사</button><button class="b2">열기</button><button class="b2">불러와 수정</button></div>';
     d.querySelector('strong').textContent=x.topic;
-    d.querySelector('div div').textContent=`#${x.name} · ${x.words.length}개 · ${x.sec}초 · ${x.date}`;
+    d.querySelector(':scope>div>div').textContent=`#${x.name} · ${x.words.length}개 · ${x.sec}초 · ${x.date}`;
     const[a,b,c]=d.querySelectorAll('button');
     a.onclick=async()=>{a.textContent=await copy(linkOf(x.name))?'복사했습니다':'복사 실패';setTimeout(()=>a.textContent='링크 복사',1800)};
     b.onclick=()=>{location.hash=encodeURIComponent(x.name)};
