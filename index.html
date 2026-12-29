@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>단어 소리 내어 읽기</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:wght@700&family=Noto+Sans+KR:wght@500;700&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ebf8e7;color:#111;color-scheme:light;font:500 16px/1.6 "Malgun Gothic","Noto Sans KR",sans-serif}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{font-weight:700;min-height:44px;cursor:pointer;border-radius:8px;border:0}
+:focus-visible{outline:3px solid #90b53b;outline-offset:3px}
+#stage{position:fixed;inset:0;container-type:size;display:grid;place-items:center;text-align:center;user-select:none;-webkit-user-select:none}
+section{padding:0 6cqw 8cqh}
+h1{margin:0 0 .7em;font-size:clamp(25px,min(5cqw,10cqh),68px);line-height:1.25;word-break:keep-all}
+p{margin:0 0 1.6em;font-size:clamp(16px,min(2.5cqw,5cqh),32px);word-break:keep-all}
+.go{padding:18px 44px;font-size:22px;line-height:1;background:#404600;color:#fff}
+#word{padding:0 4cqw;font:700 min(11.5cqw,30cqh)/1.1 Calibri,Carlito,sans-serif;white-space:nowrap}
+#logo{position:fixed;right:0;bottom:0;width:max(11.2vw,110px);pointer-events:none}
+#bar{position:fixed;left:16px;bottom:12px;display:flex;align-items:center;color:#404600;font-size:15px}
+#bar button{background:none;padding:0 10px}
+#n{padding:0 8px;font-variant-numeric:tabular-nums}
+/* 만들기 */
+#make{max-width:1080px;margin:auto;padding:28px 20px 60px}
+#make h1{font-size:32px;margin:0 0 20px}#make h2{font-size:22px;margin:0}
+#make p{font-size:16px;margin:8px 0 0}
+#make label{display:block;font-weight:700;margin:0 0 6px}
+#make input,#make textarea{width:100%;background:#fff;border:1.5px solid #a9bd9f;border-radius:8px;padding:11px 14px;min-width:0}
+#make textarea{display:block;height:400px;resize:vertical;font-size:18px;line-height:1.55;color:inherit;font-family:inherit}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.side>div{margin-bottom:18px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.b2{background:#fff;border:1.5px solid #a9bd9f;padding:0 14px}
+.b2[aria-pressed=true]{background:#404600;border-color:#404600;color:#fff}
+.b1{background:#404600;color:#fff;padding:0 22px}
+button:disabled{opacity:.45;cursor:default}
+#make #sec{width:96px}
+#url{overflow-wrap:anywhere;color:#404600;font-weight:700}
+#msg{min-height:1.6em}#msg b{overflow-wrap:anywhere}
+#saved{margin-top:36px;border-top:2px solid #404600;padding-top:20px}
+#saved .row{justify-content:space-between}#make #q{width:260px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 0;border-bottom:1px solid #a9bd9f}
+.it strong{font-size:18px;overflow-wrap:anywhere}.it div div{overflow-wrap:anywhere}
+@media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr);gap:18px}#make textarea{height:240px}.it{grid-template-columns:minmax(0,1fr)}#make #q{width:100%}}
+</style></head><body>
+<div id="make" hidden>
+<h1>단어 읽기 링크 만들기</h1>
+<form id="login" hidden><label for="pw">비밀번호</label><div class="row"><input id="pw" type="password" autocomplete="current-password" style="max-width:260px"><button class="b1">들어가기</button></div><p id="lmsg" role="status"></p></form>
+<div id="panel" hidden>
+<div class="cols">
+<div><label for="words">단어 (한 줄에 하나씩) <span id="cnt"></span></label><textarea id="words" spellcheck="false" autocapitalize="off"></textarea></div>
+<div class="side">
+<div><label for="topic">주제</label><input id="topic" placeholder="예: 중2 1과 필수 단어" autocomplete="off"></div>
+<div><label for="nm">링크 이름</label><input id="nm" placeholder="예: day1, 101" autocapitalize="off" autocomplete="off" spellcheck="false"><p id="url"></p></div>
+<div><label for="sec">넘김 시간</label><div class="row"><span class="row" id="pre"></span><input id="sec" type="number" min="0.3" max="60" step="0.1" inputmode="decimal" value="1.5"><span>초</span></div></div>
+<div><div class="row"><button class="b1" id="save">저장하고 링크 복사</button><button class="b2" id="over" hidden>기존 내용 바꾸기</button></div><p id="msg" role="status"></p></div>
+</div></div>
+<div id="saved"><div class="row"><h2>저장된 링크 <span id="cnt2"></span></h2><input id="q" type="search" placeholder="주제, 이름, 단어로 찾기" aria-label="저장된 링크 찾기"></div><div id="list"></div></div>
+</div></div>
+<div id="play" hidden>
+<main id="stage">
+<section id="load"><p>단어를 불러오는 중입니다.</p></section>
+<section id="ask" hidden><h1>단어 목록을 찾지 못했습니다</h1><p id="askm"></p></section>
+<section id="fail" hidden><h1>단어를 불러오지 못했습니다</h1><p>인터넷 연결을 확인한 뒤 다시 시도해 주세요.<br>계속 안 되면 선생님께 알려 주세요.</p><button class="go" id="retry">다시 시도</button></section>
+<section id="intro" hidden><h1>단어 소리 내어 읽기 연습입니다.</h1>
+<p>단어가 <span id="s1"></span>초 만에 다음으로 넘어갑니다.<br>넘어가기 전에 소리 내어 읽어야 합니다.<br>중간에 실수가 있어도 멈추지 말고 끝까지 읽어 나가세요.</p>
+<button class="go" id="start">시작하기</button></section>
+<div id="word" hidden></div>
+<section id="end" hidden><h1>끝까지 읽었습니다!</h1><button class="go" id="again">다시 읽기</button></section>
+</main>
+<div id="bar"><button id="pause" hidden>일시정지</button><button id="full">전체 화면</button><span id="n" hidden></span></div>
+<img id="logo" src="logo.png" alt="SG English Mentors">
+</div>
+<script>
+{
+// 앱스 스크립트 웹 앱 주소 (배포 후 받은 /exec 주소)
+const API='';
+const MAX=200;
+const $=id=>document.getElementById(id);
+const norm=s=>s.normalize('NFC').trim().replace(/\s+/g,'-').toLowerCase();
+
+let WORDS=[],STEP=1500,i=-1,timer=0,paused=false,due=0,req=0;
+const view=s=>{for(const k of['load','ask','fail','intro','word','end'])$(k).hidden=k!==s;$('pause').hidden=$('n').hidden=s!=='word'};
+
+// 시트와 주고받기
+async function call(q){
+  if(!API)throw Error('noapi');
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
+  try{const r=await fetch(q.name&&!q.action?API+'?name='+encodeURIComponent(q.name):API,q.action?{method:'POST',body:JSON.stringify(q),signal:c.signal}:{signal:c.signal});return await r.json()}finally{clearTimeout(t)}}
+async function route(){
+  clearTimeout(timer);i=-1;
+  const hash=location.hash;let key;try{key=decodeURIComponent(hash.slice(1)).trim()}catch{key=hash.slice(1)}
+  $('make').hidden=!!key;$('play').hidden=!key;
+  if(!key){openMake();return}
+  view('load');let d;
+  try{d=await call({name:key})}catch{if(hash===location.hash)view('fail');return}
+  if(hash!==location.hash)return;
+  if(!d.ok||!d.words.length){$('askm').textContent=`'${key}' 이름의 단어 목록이 없습니다. 링크를 다시 확인해 주세요.`;view('ask');return}
+  WORDS=d.words;STEP=d.sec>=.3&&d.sec<=60?Math.round(d.sec*1000):1500;
+  $('s1').textContent=STEP/1000;view('intro')}
+
+// 만들기
+let ITEMS=[],PW='';
+const store={get(){try{return localStorage.getItem('vocab-pw')||''}catch{return''}},set(v){try{localStorage.setItem('vocab-pw',v)}catch{}}};
+const ERR={password:'비밀번호가 맞지 않습니다.',nopassword:'앱스 스크립트 첫 부분의 PASSWORD를 아직 바꾸지 않았습니다.',bad:'입력한 내용을 저장할 수 없습니다. 빈칸과 링크 이름을 확인해 주세요.',noapi:'아직 시트와 연결되지 않았습니다. 앱스 스크립트를 배포한 뒤 주소를 넣어 주세요.'};
+const why=e=>ERR[e?.message]||'시트에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+const base=location.href.split('#')[0].replace(/index\.html$/,'');
+const linkOf=n=>base+'#'+encodeURIComponent(n);
+const parse=()=>$('words').value.split(/[,\n]/).map(w=>w.trim().replace(/\s+/g,' ')).filter(Boolean);
+const same=ws=>[...ws].map(w=>w.toLowerCase()).sort().join('|');
+const cleanName=()=>$('nm').value.normalize('NFC').trim().replace(/\s+/g,'-');
+const copy=async t=>{try{await navigator.clipboard.writeText(t);return true}catch{return false}};
+async function login(pw,quiet){
+  $('login').hidden=false;$('panel').hidden=true;$('lmsg').textContent='확인하는 중입니다.';
+  try{const d=await call({action:'list',pw});if(!d.ok)throw Error(d.error);
+    PW=pw;store.set(pw);ITEMS=d.items;$('login').hidden=true;$('panel').hidden=false;sync();draw()}
+  catch(e){$('lmsg').textContent=quiet&&e.message==='password'?'':why(e)}}
+function openMake(){if(PW){login(PW);return}const p=store.get();if(p&&API)login(p,true);else{$('login').hidden=false;$('panel').hidden=true;$('lmsg').textContent=API?'':ERR.noapi}}
+$('login').onsubmit=e=>{e.preventDefault();if($('pw').value)login($('pw').value)};
+$('pre').innerHTML=[1,1.5,2,3,5].map(s=>`<button type="button" class="b2" data-s="${s}">${s}초</button>`).join('');
+$('pre').onclick=e=>{const b=e.target.closest('button');if(b){$('sec').value=b.dataset.s;sync()}};
+function sync(){
+  const ws=parse(),n=cleanName(),s=+$('sec').value,okN=/^[A-Za-z0-9가-힣-]+$/.test(n);
+  $('cnt').textContent=ws.length+' / '+MAX+'개';
+  for(const b of $('pre').children)b.setAttribute('aria-pressed',+b.dataset.s===s);
+  $('url').textContent=!n?'':okN?linkOf(n).replace(/#.*/,'#'+n):'한글, 영문, 숫자, 하이픈(-)만 쓸 수 있습니다.';
+  $('over').hidden=true;
+  const dup=ws.length&&ITEMS.find(x=>same(x.words)===same(ws)&&norm(x.name)!==norm(n));
+  const used=n&&ITEMS.find(x=>norm(x.name)===norm(n));
+  $('msg').textContent=ws.length>MAX?`단어는 ${MAX}개까지 넣을 수 있습니다. ${ws.length-MAX}개를 줄여 주세요.`
+    :!(s>=.3&&s<=60)?'시간은 0.3초에서 60초 사이로 입력하세요.'
+    :dup?`같은 단어로 만든 링크가 이미 있습니다: ${dup.topic} (${dup.name}). 아래 목록에서 복사해 쓰세요.`
+    :used?`'${used.name}'은 이미 쓰는 이름입니다: ${used.topic}`:'';
+  $('save').disabled=!ws.length||ws.length>MAX||!okN||!$('topic').value.trim()||!(s>=.3&&s<=60)}
+for(const k of['words','topic','nm','sec'])$(k).oninput=sync;
+async function save(overwrite){
+  const n=cleanName();$('save').disabled=$('over').disabled=true;$('msg').textContent='시트에 저장하는 중입니다.';
+  try{
+    const d=await call({action:'save',pw:PW,topic:$('topic').value,name:n,sec:+$('sec').value,words:parse(),overwrite});
+    if(d.error==='exists'){sync();$('msg').textContent=`'${d.item.name}'은 이미 있습니다: ${d.item.topic}, ${d.item.words.length}개. 다른 이름을 쓰거나 기존 내용을 바꾸세요.`;$('over').hidden=false;return}
+    if(!d.ok)throw Error(d.error);
+    ITEMS=d.items;draw();const c=await copy(linkOf(n));sync();$('msg').textContent=(c?'저장하고 링크를 복사했습니다: ':'저장했습니다. 아래 목록에서 링크를 복사하세요: ')+linkOf(n)}
+  catch(e){sync();$('msg').textContent=why(e)}finally{$('over').disabled=false}}
+$('save').onclick=()=>save(false);$('over').onclick=()=>save(true);
+function draw(){
+  const q=$('q').value.trim().toLowerCase(),L=[...ITEMS].sort((a,b)=>b.date.localeCompare(a.date)).filter(x=>!q||[x.topic,x.name,...x.words].join(' ').toLowerCase().includes(q));
+  $('cnt2').textContent=ITEMS.length+'개';$('list').textContent='';
+  if(!L.length){const p=document.createElement('p');p.textContent=ITEMS.length?'찾는 링크가 없습니다.':'아직 저장된 링크가 없습니다.';$('list').append(p)}
+  for(const x of L){
+    const d=document.createElement('div');d.className='it';
+    d.innerHTML='<div><strong></strong><div></div></div><div class="row"><button class="b2">링크 복사</button><button class="b2">열기</button><button class="b2">불러와 수정</button></div>';
+    d.querySelector('strong').textContent=x.topic;
+    d.querySelector('div div').textContent=`#${x.name} · ${x.words.length}개 · ${x.sec}초 · ${x.date}`;
+    const[a,b,c]=d.querySelectorAll('button');
+    a.onclick=async()=>{a.textContent=await copy(linkOf(x.name))?'복사했습니다':'복사 실패';setTimeout(()=>a.textContent='링크 복사',1800)};
+    b.onclick=()=>{location.hash=encodeURIComponent(x.name)};
+    c.onclick=()=>{$('words').value=x.words.join('\n');$('topic').value=x.topic;$('nm').value=x.name;$('sec').value=x.sec;sync();scrollTo(0,0)};
+    $('list').append(d)}}
+$('q').oninput=draw;
+
+// 재생
+const arm=()=>{clearTimeout(timer);timer=setTimeout(next,Math.max(0,due-performance.now()))};
+function fit(){const e=$('word');e.style.fontSize='';if(e.scrollWidth>innerWidth)e.style.fontSize=parseFloat(getComputedStyle(e).fontSize)*innerWidth/e.scrollWidth*.96+'px'}
+function show(){$('word').textContent=WORDS[i];fit();$('n').textContent=(i+1)+' / '+WORDS.length}
+function next(){i++;if(i>=WORDS.length){i=-1;view('end');return}show();due+=STEP;arm()}
+function start(){clearTimeout(timer);i=-1;setPaused(false);view('word');due=performance.now();next()}
+function setPaused(p){paused=p;$('pause').textContent=p?'계속하기':'일시정지'}
+function toggle(){if(i<0)return;if(paused){setPaused(false);due=performance.now()+STEP;arm()}else{clearTimeout(timer);setPaused(true)}}
+$('start').onclick=$('again').onclick=start;
+$('pause').onclick=$('word').onclick=toggle;
+$('retry').onclick=route;
+if(!document.fullscreenEnabled)$('full').hidden=true;
+$('full').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch{}};
+document.addEventListener('fullscreenchange',()=>{$('full').textContent=document.fullscreenElement?'전체 화면 끝내기':'전체 화면'});
+document.addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat||e.target.closest?.('button,input,textarea')||$('play').hidden)return;e.preventDefault();if(i>=0)toggle();else if(!$('intro').hidden||!$('end').hidden)start()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&i>=0&&!paused)toggle()});
+addEventListener('resize',()=>{if(i>=0)fit()});
+addEventListener('hashchange',route);
+route();
+}
+</script></body></html>
