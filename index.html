@@ -42,6 +42,7 @@ button:disabled{opacity:.45;cursor:default}
 #saved>.row{justify-content:space-between}#make #q{width:260px}
 .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 0;border-bottom:1px solid #a9bd9f}
 .it strong{font-size:18px;overflow-wrap:anywhere}.it div div{overflow-wrap:anywhere}
+.bk{border-bottom:2px solid #a9bd9f;padding:6px 0}.bk summary{cursor:pointer;padding:12px 0;font-size:20px;overflow-wrap:anywhere}.bk summary span{font-size:16px;color:#404600}.bk>.b2{margin:0 0 6px}.bk .it:last-child{border-bottom:0}
 @media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr);gap:18px}#make textarea{height:240px}.it{grid-template-columns:minmax(0,1fr)}#make #q{width:100%}}
 </style></head><body>
 <div id="make" hidden>
@@ -148,20 +149,37 @@ async function save(overwrite){
     const c=await copy(linkOf(n));sync();$('msg').textContent=(c?'저장하고 링크를 복사했습니다: ':'저장했습니다. 아래 목록에서 링크를 복사하세요: ')+linkOf(n)}
   catch(e){sync();$('msg').textContent=why(e)}finally{$('over').disabled=false}}
 $('save').onclick=()=>save(false);$('over').onclick=()=>save(true);
+// 주제 끝의 번호(1, 1과, Day 1 등)를 떼면 책 이름이 된다
+const bookOf=t=>t.replace(/[\s\-_.,:·(]*(day|unit|lesson|chapter|part)?\s*\d+\s*(과|강|회|회차|일차|단원|차시)?\s*\)?$/i,'').trim()||t;
+const OPEN={};
+function item(x){
+  const d=document.createElement('div');d.className='it';
+  d.innerHTML='<div><strong></strong><div></div></div><div class="row"><button class="b2">링크 복사</button><button class="b2">열기</button><button class="b2">불러와 수정</button></div>';
+  d.querySelector('strong').textContent=x.topic;
+  d.querySelector(':scope>div>div').textContent=`#${x.name} · ${x.words.length}개 · ${x.sec}초 · ${x.shuffle?'무작위':'순서대로'} · ${x.date}`;
+  const[a,b,c]=d.querySelectorAll('button');
+  a.onclick=()=>flash(a,linkOf(x.name));
+  b.onclick=()=>{location.hash=encodeURIComponent(x.name)};
+  c.onclick=()=>{$('words').value=x.words.join('\n');$('topic').value=x.topic;$('nm').value=x.name;$('sec').value=x.sec;setOrder(!!x.shuffle);sync();scrollTo(0,0)};
+  return d}
+async function flash(b,t){const o=b.dataset.t||(b.dataset.t=b.textContent);b.textContent=await copy(t)?'복사했습니다':'복사 실패';setTimeout(()=>b.textContent=o,1800)}
 function draw(){
-  const q=$('q').value.trim().toLowerCase(),L=[...ITEMS].sort((a,b)=>b.date.localeCompare(a.date)).filter(x=>!q||[x.topic,x.name,...x.words].join(' ').toLowerCase().includes(q));
+  const q=$('q').value.trim().toLowerCase(),G=new Map();
+  for(const x of ITEMS){if(q&&![x.topic,x.name,...x.words].join(' ').toLowerCase().includes(q))continue;
+    const k=bookOf(x.topic),n=norm(k);if(!G.has(n))G.set(n,{k,n,L:[]});G.get(n).L.push(x)}
+  const B=[...G.values()],late=g=>g.L.reduce((m,x)=>x.date>m?x.date:m,'');
+  B.sort((a,b)=>late(b).localeCompare(late(a)));
   $('cnt2').textContent=ITEMS.length+'개';$('list').textContent='';
-  if(!L.length){const p=document.createElement('p');p.textContent=ITEMS.length?'찾는 링크가 없습니다.':'아직 저장된 링크가 없습니다.';$('list').append(p)}
-  for(const x of L){
-    const d=document.createElement('div');d.className='it';
-    d.innerHTML='<div><strong></strong><div></div></div><div class="row"><button class="b2">링크 복사</button><button class="b2">열기</button><button class="b2">불러와 수정</button></div>';
-    d.querySelector('strong').textContent=x.topic;
-    d.querySelector(':scope>div>div').textContent=`#${x.name} · ${x.words.length}개 · ${x.sec}초 · ${x.shuffle?'무작위':'순서대로'} · ${x.date}`;
-    const[a,b,c]=d.querySelectorAll('button');
-    a.onclick=async()=>{a.textContent=await copy(linkOf(x.name))?'복사했습니다':'복사 실패';setTimeout(()=>a.textContent='링크 복사',1800)};
-    b.onclick=()=>{location.hash=encodeURIComponent(x.name)};
-    c.onclick=()=>{$('words').value=x.words.join('\n');$('topic').value=x.topic;$('nm').value=x.name;$('sec').value=x.sec;setOrder(!!x.shuffle);sync();scrollTo(0,0)};
-    $('list').append(d)}}
+  if(!B.length){const p=document.createElement('p');p.textContent=ITEMS.length?'찾는 링크가 없습니다.':'아직 저장된 링크가 없습니다.';$('list').append(p)}
+  for(const g of B){
+    g.L.sort((a,b)=>a.topic.localeCompare(b.topic,'ko',{numeric:true}));
+    const d=document.createElement('details');d.className='bk';
+    d.innerHTML='<summary><strong></strong> <span></span></summary><button class="b2">책 전체 링크 복사</button>';
+    d.querySelector('strong').textContent=g.k;d.querySelector('span').textContent=g.L.length+'개';
+    d.open=q?true:OPEN[g.n]??B.length===1;
+    d.ontoggle=()=>{if(!$('q').value.trim())OPEN[g.n]=d.open};
+    const b=d.querySelector('button');b.onclick=()=>flash(b,g.L.map(x=>x.topic+'\n'+linkOf(x.name)).join('\n\n'));
+    d.append(...g.L.map(item));$('list').append(d)}}
 $('q').oninput=draw;
 
 // 재생
