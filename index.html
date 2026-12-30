@@ -69,7 +69,7 @@ button:disabled{opacity:.45;cursor:default}
 </div></div>
 <div id="play" hidden>
 <main id="stage">
-<section id="load"><p>단어를 불러오는 중입니다.</p></section>
+<section id="load"><p id="lt">단어를 불러오는 중입니다.</p></section>
 <section id="ask" hidden><h1>단어 목록을 찾지 못했습니다</h1><p id="askm"></p></section>
 <section id="fail" hidden><h1>단어를 불러오지 못했습니다</h1><p>인터넷 연결을 확인한 뒤 다시 시도해 주세요.<br>계속 안 되면 선생님께 알려 주세요.</p><button class="go" id="retry">다시 시도</button></section>
 <section id="intro" hidden><h1>단어 소리 내어 읽기 연습입니다.</h1>
@@ -94,7 +94,7 @@ let BOOK=null,SEL=null,WORDS=[],SHUFFLE=false,STEP=1500,i=-1,timer=0,paused=fals
 const view=s=>{for(const k of['load','ask','fail','intro','word','end'])$(k).hidden=k!==s;$('pause').hidden=$('n').hidden=s!=='word';$('tolist').hidden=!BOOK||(s!=='word'&&s!=='end')};
 
 // 시트와 주고받기
-async function call(q){
+async function once(q){
   if(!API)throw Error('noapi');
   const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
   try{const r=await fetch(q.name&&!q.action?API+'?name='+encodeURIComponent(q.name):API,q.action?{method:'POST',body:JSON.stringify(q),signal:c.signal}:{signal:c.signal});return await r.json()}finally{clearTimeout(t)}}
@@ -120,13 +120,23 @@ async function go(){
   if(!d){view('fail');return}
   setUnit(d);start()}
 $('tolist').onclick=()=>{clearTimeout(timer);i=-1;setPaused(false);view('intro')};
+// 읽기 요청이 실패하면(동시 접속 한도 등) 간격을 흩어 다시 시도한다. 저장은 다시 보내지 않는다
+const TRIES=6,LIMIT=60000;
+async function call(q){
+  const t0=Date.now();
+  for(let k=1;;k++){
+    try{return await once(q)}
+    catch(e){
+      if(e.message==='noapi'||q.action==='save'||k>=TRIES||Date.now()-t0>LIMIT)throw e;
+      if(q.name)$('lt').textContent='접속이 많아 다시 불러오는 중입니다. 잠시만 기다려 주세요.';
+      await new Promise(f=>setTimeout(f,700*k+Math.random()*1800*k))}}}
 async function route(){
   clearTimeout(timer);i=-1;
   const hash=location.hash;let key;try{key=decodeURIComponent(hash.slice(1)).trim()}catch{key=hash.slice(1)}
   $('make').hidden=!!key;$('play').hidden=!key;
   if(!key){openMake();return}
   BOOK=SEL=null;$('pick').hidden=true;$('start').disabled=false;$('start').textContent='시작하기';
-  view('load');let d;
+  $('lt').textContent='단어를 불러오는 중입니다.';view('load');let d;
   try{d=await call({name:key})}catch{if(hash===location.hash)view('fail');return}
   if(hash!==location.hash)return;
   if(d.ok&&d.items){BOOK=d;openBook();return}
