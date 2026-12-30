@@ -78,7 +78,7 @@ button:disabled{opacity:.45;cursor:default}
 <div><label for="voice">목소리</label><div class="row"><select id="voice"></select><button type="button" class="b2" id="hear">들어보기</button></div></div>
 <div><label id="spl">말하기 속도</label><div class="row" id="sp" role="group" aria-labelledby="spl"></div></div>
 <div><label for="solo">혼자 읽는 시간</label><div class="row"><input id="solo" type="number" min="5" max="900" step="1" inputmode="numeric" placeholder="자동"><span>초 (비워 두면 음성 길이의 1.6배)</span></div></div>
-<div><div class="row"><button class="b1" id="save">음성 만들고 링크 복사</button><button class="b2" id="over" hidden>기존 내용 바꾸기</button></div><p id="msg" role="status"></p></div>
+<div><div class="row"><button class="b1" id="save">음성 만들고 링크 복사</button><button class="b2" id="ren" hidden>링크 이름 바꾸기</button><button class="b2" id="over" hidden>기존 내용 바꾸기</button></div><p id="msg" role="status"></p></div>
 </div></div>
 <div id="saved"><div class="row"><h2>저장된 링크 <span id="cnt2"></span></h2><input id="q" type="search" placeholder="주제, 이름, 지문으로 찾기" aria-label="저장된 링크 찾기"></div><div id="list"></div></div>
 </div></div>
@@ -116,6 +116,22 @@ function decode(b64){
   const b=atob(b64),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);
   const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,c=new C(1,44100,44100);
   return new Promise((ok,no)=>{const p=c.decodeAudioData(u.buffer,ok,no);p?.catch?.(no)})}
+// 음높이는 그대로 두고 빠르기만 바꾼다 (WSOLA: 40ms 조각을 파형이 이어지는 자리에 겹쳐 붙임)
+function stretch(buf,rate){
+  if(!(rate>0)||Math.abs(rate-1)<.005)return buf;
+  const x=buf.getChannelData(0),sr=buf.sampleRate,H=Math.round(sr*.02),N=2*H,S=Math.round(sr*.011),out=new Float32Array(Math.ceil(x.length/rate)+N);
+  const w=new Float32Array(N);for(let k=0;k<N;k++)w[k]=.5-.5*Math.cos(2*Math.PI*k/N);
+  const score=(p,q,g)=>{let c=0,e=1e-9;for(let k=0;k<H;k+=g){const b=x[q+k]||0;c+=(x[p+k]||0)*b;e+=b*b}return c/Math.sqrt(e)};
+  let prev=0;
+  for(let f=0;f*H<out.length-N;f++){
+    const want=Math.round(f*H*rate);let at=want;
+    if(f){const next=prev+H;let best=-1/0;
+      for(let d=-S;d<=S;d+=6){const v=score(next,Math.max(0,want+d),5);if(v>best){best=v;at=Math.max(0,want+d)}}
+      const mid=at;best=-1/0;for(let d=-5;d<=5;d++){const v=score(next,Math.max(0,mid+d),2);if(v>best){best=v;at=Math.max(0,mid+d)}}}
+    for(let k=0;k<N;k++)out[f*H+k]+=(x[at+k]||0)*(f||k>=H?w[k]:1);
+    prev=at}
+  const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,n=Math.round(x.length/rate),r=new C(1,1,sr).createBuffer(1,n,sr);
+  r.getChannelData(0).set(out.subarray(0,n));return r}
 function sound(){
   const n=AC.createBufferSource();n.buffer=BUF;n.connect(AC.destination);
   n.onended=()=>{if(src!==n)return;src=null;off=0;if(playing()&&Q[at]?.audio)step()};
@@ -174,7 +190,7 @@ function start(){
   stop();
   const me=++run;unlock().then(()=>{if(me!==run)return;Q=plan();at=-1;bar();awake();step()})}
 async function setUnit(d,ok=()=>true){
-  const buf=await decode(d.audio);if(!ok())return;
+  const buf=stretch(await decode(d.audio),d.rate||1);if(!ok())return;
   stop();D=d;BUF=buf;d.dur=buf.duration;$('pt').textContent=(d.title?d.title+'\n':'')+d.text}
 
 // 시트와 주고받기
@@ -226,9 +242,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing()&
 addEventListener('resize',()=>{if(!$('page').hidden)fit()});
 
 // 만들기
-let ITEMS=[],PW='',SPEED=1;const BOOKS=true;
+let ITEMS=[],PW='',SPEED=1,EDIT='',V2=false;const BOOKS=true;
 const store={get(){try{return localStorage.getItem('vocab-pw')||''}catch{return''}},set(v){try{localStorage.setItem('vocab-pw',v)}catch{}}};
-const ERR={password:'비밀번호가 맞지 않습니다.',nopassword:'앱스 스크립트의 스크립트 속성에 PASSWORD가 없습니다.',nokey:'앱스 스크립트의 스크립트 속성에 ELEVEN_KEY가 없습니다.',badkey:'ElevenLabs 키가 맞지 않거나 음성 만들기 권한이 없습니다.',quota:'ElevenLabs 크레딧이 부족합니다.',tts:'음성을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.',nosetup:'앱스 스크립트에서 setup을 한 번 실행해 주세요.',bad:'입력한 내용을 저장할 수 없습니다. 빈칸과 링크 이름을 확인해 주세요.',old:'앱스 스크립트를 새 버전으로 배포한 뒤 쓸 수 있습니다.'};
+const ERR={password:'비밀번호가 맞지 않습니다.',nopassword:'앱스 스크립트의 스크립트 속성에 PASSWORD가 없습니다.',nokey:'앱스 스크립트의 스크립트 속성에 ELEVEN_KEY가 없습니다.',badkey:'ElevenLabs 키가 맞지 않거나 음성 만들기 권한이 없습니다.',quota:'ElevenLabs 크레딧이 부족합니다.',tts:'음성을 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.',gone:'고치려던 링크가 시트에 없습니다. 새로고침한 뒤 다시 해 주세요.',nosetup:'앱스 스크립트에서 setup을 한 번 실행해 주세요.',bad:'입력한 내용을 저장할 수 없습니다. 빈칸과 링크 이름을 확인해 주세요.',old:'앱스 스크립트를 새 버전으로 배포한 뒤 쓸 수 있습니다.'};
 const why=e=>ERR[e?.message]||'시트에 연결하지 못했습니다. 저장된 링크 목록을 확인한 뒤 다시 시도해 주세요.';
 const base=location.href.split('#')[0].replace(/index\.html$/,'');
 const linkOf=n=>base+'#'+encodeURIComponent(n);
@@ -239,38 +255,45 @@ const copy=async t=>{try{await navigator.clipboard.writeText(t);return true}catc
 async function login(pw,quiet){
   $('login').hidden=false;$('panel').hidden=true;$('lmsg').textContent='확인하는 중입니다.';
   try{const d=await call({action:'rlist',pw});if(!d.ok)throw Error(d.error==='bad'?'old':d.error);
-    PW=pw;store.set(pw);ITEMS=d.items;$('login').hidden=true;$('panel').hidden=false;sync();draw()}
+    PW=pw;store.set(pw);ITEMS=d.items;V2=d.v>=2;$('login').hidden=true;$('panel').hidden=false;sync();draw()}
   catch(e){$('lmsg').textContent=quiet&&e.message==='password'?'':why(e)}}
 function openMake(){const p=PW||store.get();if(p)login(p,true);else{$('login').hidden=false;$('panel').hidden=true}}
 $('login').onsubmit=e=>{e.preventDefault();if($('pw').value)login($('pw').value)};
 $('voice').innerHTML=V.map(v=>`<option value="${v[0]}">${v[1]}</option>`).join('');
 const H=new Audio();
-$('voice').onchange=()=>{H.pause();$('hear').hidden=!V.find(v=>v[0]===$('voice').value)[2]};
+$('voice').onchange=()=>{H.pause();$('hear').hidden=!V.find(v=>v[0]===$('voice').value)[2];sync()};
 $('hear').onclick=()=>{H.src='https://storage.googleapis.com/eleven-public-prod/premade/voices/'+V.find(v=>v[0]===$('voice').value)[2]+'.mp3';H.play().catch(()=>{$('msg').textContent='목소리 예시를 재생하지 못했습니다.'})};
 $('sp').innerHTML=[[.8,'느리게'],[.9,'조금 느리게'],[1,'보통'],[1.1,'빠르게']].map(s=>`<button type="button" class="b2" data-s="${s[0]}">${s[1]}</button>`).join('');
 function setSpeed(v){SPEED=v;for(const b of $('sp').children)b.setAttribute('aria-pressed',+b.dataset.s===v)}
-$('sp').onclick=e=>{const b=e.target.closest('button');if(b)setSpeed(+b.dataset.s)};setSpeed(1);
+$('sp').onclick=e=>{const b=e.target.closest('button');if(b){setSpeed(+b.dataset.s);sync()}};setSpeed(1);
 function sync(){
   const t=body(),n=cleanName(),okN=/^[A-Za-z0-9가-힣-]+$/.test(n),s=$('solo').value,okS=!s||(+s>=5&&+s<=900);
   $('cnt').textContent=`${t.length} / ${MAX}자`;
   $('url').textContent=!n?'':okN?base+'#'+n:'한글, 영문, 숫자, 하이픈(-)만 쓸 수 있습니다.';
-  $('over').hidden=true;
-  const dup=t&&ITEMS.find(x=>flat(x.text)===flat(t)&&norm(x.name)!==norm(n)),used=n&&ITEMS.find(x=>norm(x.name)===norm(n));
+  const ed=EDIT&&ITEMS.find(x=>norm(x.name)===norm(EDIT)),same=ed&&norm(n)===norm(EDIT),moved=ed&&n&&!same;
+  const dup=t&&!ed&&ITEMS.find(x=>flat(x.text)===flat(t)&&norm(x.name)!==norm(n)),used=n&&!same&&ITEMS.find(x=>norm(x.name)===norm(n));
+  const free=t&&ITEMS.some(x=>x.text===t&&x.voice===$('voice').value&&(V2||same&&norm(x.name)===norm(n)&&x.speed===SPEED));
+  $('over').hidden=true;$('ren').hidden=!(V2&&moved&&okN&&!used);
+  $('save').textContent=same?'수정 내용 저장':ed?'새 링크로 저장':'음성 만들고 링크 복사';
+  const cost=!t?'':free?'만들어 둔 음성을 그대로 써서 크레딧이 들지 않습니다.':`음성을 만들 때 ElevenLabs 크레딧을 약 ${t.length} 씁니다.`;
   $('msg').textContent=t.length>MAX?`지문은 ${MAX}자까지 넣을 수 있습니다.`:!okS?'혼자 읽는 시간은 5초에서 900초 사이로 입력하세요.'
+    :used?`'${used.name}'은 이미 쓰는 이름입니다: ${used.topic}`
     :dup?`같은 지문으로 만든 링크가 이미 있습니다: ${dup.topic} (${dup.name}). 아래 목록에서 복사해 쓰세요.`
-    :used?`'${used.name}'은 이미 쓰는 이름입니다: ${used.topic}`:t?`음성을 만들 때 ElevenLabs 크레딧을 약 ${t.length} 씁니다.`:'';
+    :same?`'${EDIT}' 링크의 내용을 바꿉니다. ${cost}`
+    :$('ren').hidden?cost:`이름을 바꾸면 기존 '${EDIT}' 링크는 더 이상 열리지 않습니다. ${cost}`;
   $('save').disabled=!t||t.length>MAX||!okN||!okS||!$('topic').value.trim()}
 for(const k of['text','topic','nm','title','solo'])$(k).oninput=sync;
 let busy=false;
-async function save(overwrite){
-  if(busy)return;busy=true;const n=cleanName();$('save').disabled=$('over').disabled=true;$('msg').textContent='음성을 만들고 저장하는 중입니다. 10~30초 걸릴 수 있습니다.';
+async function save(overwrite,from){
+  if(busy)return;busy=true;const n=cleanName(),B=['save','over','ren'];for(const k of B)$(k).disabled=true;
+  $('msg').textContent=/들지 않/.test($('msg').textContent)?'저장하는 중입니다.':'음성을 만들고 저장하는 중입니다. 10~30초 걸릴 수 있습니다.';
   try{
-    const d=await call({action:'rsave',pw:PW,topic:$('topic').value,name:n,title:$('title').value,text:body(),voice:$('voice').value,speed:SPEED,solo:+$('solo').value||0,overwrite});
-    if(d.error==='exists'){sync();$('msg').textContent=`'${d.item.name}'은 이미 있습니다: ${d.item.topic}. 다른 이름을 쓰거나 기존 내용을 바꾸세요.`;$('over').hidden=false;return}
+    const d=await call({action:'rsave',pw:PW,topic:$('topic').value,name:n,title:$('title').value,text:body(),voice:$('voice').value,speed:SPEED,solo:+$('solo').value||0,overwrite,from});
+    if(d.error==='exists'){sync();$('msg').textContent=`'${d.item.name}'은 이미 있습니다: ${d.item.topic}. 다른 이름을 쓰거나 기존 내용을 바꾸세요.`;$('over').hidden=!!from;return}
     if(!d.ok)throw Error(d.error);
-    ITEMS=d.items;draw();const c=await copy(linkOf(n));sync();$('msg').textContent=(c?'저장하고 링크를 복사했습니다: ':'저장했습니다. 아래 목록에서 링크를 복사하세요: ')+linkOf(n)}
-  catch(e){sync();$('msg').textContent=why(e)}finally{busy=false;$('over').disabled=false}}
-$('save').onclick=()=>save(false);$('over').onclick=()=>save(true);
+    EDIT='';ITEMS=d.items;draw();const c=await copy(linkOf(n));sync();$('msg').textContent=(c?'저장하고 링크를 복사했습니다: ':'저장했습니다. 아래 목록에서 링크를 복사하세요: ')+linkOf(n)}
+  catch(e){sync();$('msg').textContent=why(e)}finally{busy=false;$('over').disabled=$('ren').disabled=false}}
+$('save').onclick=()=>save(!!EDIT&&norm(cleanName())===norm(EDIT));$('over').onclick=()=>save(true);$('ren').onclick=()=>save(false,EDIT);
 // 주제 끝의 번호(1, 1과, Day 1 등)를 떼면 책 이름이 된다
 const bookOf=t=>t.replace(/[\s\-_.,:·(]*(day|unit|lesson|chapter|part)?\s*\d+\s*(과|강|회|회차|일차|단원|차시)?\s*\)?$/i,'').trim()||t;
 const codeOf=n=>norm(n).replace(/-?\d+$/,'');
@@ -291,7 +314,7 @@ function item(x){
   const[a,b,c]=d.querySelectorAll('button');
   a.onclick=()=>flash(a,linkOf(x.name));
   b.onclick=()=>{location.hash=encodeURIComponent(x.name)};
-  c.onclick=()=>{$('text').value=x.text;$('topic').value=x.topic;$('nm').value=x.name;$('title').value=x.title;$('voice').value=x.voice;$('voice').onchange();setSpeed(x.speed);$('solo').value=x.solo||'';sync();scrollTo(0,0)};
+  c.onclick=()=>{EDIT=x.name;$('text').value=x.text;$('topic').value=x.topic;$('nm').value=x.name;$('title').value=x.title;$('voice').value=x.voice;$('voice').onchange();setSpeed(x.speed);$('solo').value=x.solo||'';sync();scrollTo(0,0)};
   return d}
 async function flash(b,t){const o=b.dataset.t||(b.dataset.t=b.textContent);b.textContent=await copy(t)?'복사했습니다':'복사 실패';setTimeout(()=>b.textContent=o,1800)}
 function draw(){

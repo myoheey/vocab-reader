@@ -55,7 +55,7 @@ function doPost(e) {
   if (q.pw !== PASSWORD) { Utilities.sleep(1000); return out_({ ok: false, error: 'password' }); }
 
   if (q.action === 'list') return out_({ ok: true, books: true, items: rows_() });
-  if (q.action === 'rlist') return out_({ ok: true, items: readRows_() });
+  if (q.action === 'rlist') return out_({ ok: true, v: 2, items: readRows_() });
   if (q.action === 'rsave') return readSave_(q);
   if (q.action !== 'save') return out_({ ok: false, error: 'bad' });
 
@@ -85,7 +85,7 @@ function doPost(e) {
 const RTAB = '지문';
 const RPAGE = 'https://word.sgenglish.kr/read/#';
 const RMAX = 3000;
-const RHEAD = ['저장한 날짜', '주제', '링크 이름', '링크', '지문 제목', '지문', '목소리', '말하기 속도', '혼자 읽는 시간(초, 빈칸은 자동)', '음성 파일 ID'];
+const RHEAD = ['저장한 날짜', '주제', '링크 이름', '링크', '지문 제목', '지문', '목소리', '말하기 속도', '혼자 읽는 시간(초, 빈칸은 자동)', '음성 파일 ID', '음성을 만든 속도'];
 const VOICES = {
   bella: 'hpp4J3VqNfWAUOO0d1Us', matilda: 'XrExE9yKIg1WjnnlVkGX', eric: 'cjVigY5qzO86Huf0OWal', chris: 'iP95p4xoKVk53GoZ742B',
   alice: 'Xb7hH8MSUJpSbSDYk0k2', george: 'JBFqnCBsd6RMkjVDRZzb'
@@ -136,7 +136,7 @@ function readRows_() {
   const n = sh.getLastRow() - 1;
   if (n < 1) return [];
   return sh.getRange(2, 1, n, RHEAD.length).getDisplayValues().map(function (r, i) {
-    return { row: i + 2, date: r[0], topic: r[1], name: r[2], title: r[4], text: r[5], voice: r[6], speed: parseFloat(r[7]) || 1, solo: parseFloat(r[8]) || 0, file: r[9] };
+    return { row: i + 2, date: r[0], topic: r[1], name: r[2], title: r[4], text: r[5], voice: r[6], speed: parseFloat(r[7]) || 1, solo: parseFloat(r[8]) || 0, file: r[9], made: parseFloat(r[10]) || parseFloat(r[7]) || 1 };
   }).filter(function (r) { return r.name; });
 }
 
@@ -149,7 +149,7 @@ function readGet_(key) {
     return out_({ ok: false, error: 'notfound' });
   }
   const audio = Utilities.base64Encode(DriveApp.getFileById(hit.file).getBlob().getBytes());
-  return out_({ ok: true, title: hit.title, text: hit.text, solo: hit.solo, audio: audio });
+  return out_({ ok: true, title: hit.title, text: hit.text, solo: hit.solo, rate: hit.speed / hit.made, audio: audio });
 }
 
 function readSave_(q) {
@@ -158,28 +158,41 @@ function readSave_(q) {
   const topic = clean(q.topic), title = clean(q.title), text = clean(q.text), speed = Number(q.speed), solo = Number(q.solo) || 0;
   if (!/^[A-Za-z0-9가-힣-]+$/.test(name) || !topic || !text || text.length > RMAX || !VOICES[q.voice] || !(speed >= 0.7 && speed <= 1.2) || !(solo === 0 || (solo >= 5 && solo <= 900))) return out_({ ok: false, error: 'bad' });
   if (!SpreadsheetApp.getActive().getSheetByName(RTAB)) return out_({ ok: false, error: 'nosetup' });
-  const find = function () { return readRows_().filter(function (r) { return norm_(r.name) === norm_(name); })[0]; };
-  let old = find();
-  if (old && !q.overwrite) return out_({ ok: false, error: 'exists', item: old });
+  const at = function (rows, n) { return rows.filter(function (r) { return norm_(r.name) === norm_(n); })[0]; };
+  const pick = function (rows) {
+    const from = q.from ? at(rows, q.from) : null, same = at(rows, name);
+    if (q.from && !from) return { error: 'gone' };
+    if (from && same && same.row !== from.row) return { error: 'exists', item: same };   // 이름 바꾸기: 다른 링크를 덮지 않는다
+    if (!from && same && !q.overwrite) return { error: 'exists', item: same };
+    return { old: from || same };
+  };
+  const first = readRows_();
+  let p = pick(first);
+  if (p.error) return out_({ ok: false, error: p.error, item: p.item });
 
-  // 지문, 목소리, 속도가 그대로면 음성을 다시 만들지 않는다 (크레딧 절약)
-  let file = '';
-  if (old && old.file && old.text === text && old.voice === q.voice && old.speed === speed) file = old.file;
+  // 같은 지문과 목소리로 만든 음성이 있으면 그대로 쓴다. 속도는 재생할 때 맞추므로 음성은 늘 보통 속도로 만든다
+  const has = first.filter(function (r) { return r.file && r.text === text && r.voice === q.voice; });
+  const keep = has.filter(function (r) { return p.old && r.row === p.old.row; })[0] || has[0];
+  let file, made;
+  if (keep) { file = keep.file; made = keep.made; }
   else {
-    try { file = folder_().createFile(speak_(text, q.voice, speed).setName(name + '.mp3')).getId(); }
+    try { file = folder_().createFile(speak_(text, q.voice, 1).setName(name + '.mp3')).getId(); made = 1; }
     catch (err) { return out_({ ok: false, error: /^(nokey|quota|badkey|tts)$/.test(err.message) ? err.message : 'tts' }); }
   }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    old = find();
-    const sh = SpreadsheetApp.getActive().getSheetByName(RTAB), row = old ? old.row : sh.getLastRow() + 1;
+    p = pick(readRows_());
+    if (p.error) return out_({ ok: false, error: p.error, item: p.item });
+    const sh = SpreadsheetApp.getActive().getSheetByName(RTAB), old = p.old, row = old ? old.row : sh.getLastRow() + 1;
+    sh.getRange(1, 1, 1, RHEAD.length).setValues([RHEAD]);
     const range = sh.getRange(row, 1, 1, RHEAD.length);
     range.setNumberFormat('@').setWrap(false);
-    range.setValues([[Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), topic, name, RPAGE + encodeURIComponent(name), title, text, q.voice, String(speed), solo ? String(solo) : '', file]]);
+    range.setValues([[Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'), topic, name, RPAGE + encodeURIComponent(name), title, text, q.voice, String(speed), solo ? String(solo) : '', file, String(made)]]);
     SpreadsheetApp.flush();
-    if (old && old.file && old.file !== file) { try { DriveApp.getFileById(old.file).setTrashed(true); } catch (err) {} }
-    return out_({ ok: true, items: readRows_() });
+    const items = readRows_();
+    if (old && old.file && !items.some(function (r) { return r.file === old.file; })) { try { DriveApp.getFileById(old.file).setTrashed(true); } catch (err) {} }
+    return out_({ ok: true, v: 2, items: items });
   } finally { lock.releaseLock(); }
 }
