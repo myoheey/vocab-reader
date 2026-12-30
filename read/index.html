@@ -53,7 +53,14 @@ button:disabled{opacity:.45;cursor:default}
 .bk{border-bottom:2px solid #a9bd9f;padding:6px 0}.bk summary{cursor:pointer;padding:12px 0;font-size:20px;overflow-wrap:anywhere}.bk summary span{font-size:16px;color:#404600}#saved .bb{justify-content:flex-start}#saved .bk>p{margin:6px 0;color:#404600;overflow-wrap:anywhere}.bk .it:last-child{border-bottom:0}
 @media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr);gap:18px}#make textarea{height:240px}.it{grid-template-columns:minmax(0,1fr)}#make #q{width:100%}}
 #card{padding:0 6cqw 6cqh}#card b{display:block;font:700 clamp(32px,min(6.6cqw,14cqh),92px)/1.15 Calibri,Carlito,sans-serif}#card span{display:block;margin-top:.25em;font-size:clamp(21px,min(4.2cqw,9cqh),58px);line-height:1.3;word-break:keep-all}
-#page{position:absolute;inset:0 0 72px;padding:4cqh 6cqw 0;text-align:left;display:grid;align-items:safe center;overflow-y:auto}
+#prog{position:fixed;left:26px;right:26px;bottom:66px;display:flex;gap:6px}
+#prog div{min-width:0;color:#5b6b3f;font-size:14px;line-height:1.3;text-align:center;white-space:nowrap}
+#prog .on{color:#404600;font-weight:700}
+#prog i{display:block;height:8px;margin-top:4px;border-radius:4px;background:#c5d9bb;overflow:hidden}
+#prog u{display:block;height:100%;width:0;background:#404600}
+#time{padding:0 8px;font-variant-numeric:tabular-nums}
+@media(max-width:480px){#bar{left:10px;font-size:14px;white-space:nowrap}#bar button{padding:0 6px}#time{padding:0 6px}#logo{width:78px;bottom:10px}#prog{left:16px;right:16px}}
+#page{position:absolute;inset:0 0 104px;padding:4cqh 6cqw 0;text-align:left;display:grid;align-items:safe center;overflow-y:auto}
 #pt{font-family:Calibri,Carlito,sans-serif;font-weight:400;line-height:1.36;white-space:pre-wrap}
 #steps{margin:0 auto 1.6em;padding:0;list-style:none;font-size:clamp(17px,min(2.7cqw,5cqh),34px);line-height:1.7;word-break:keep-all}
 </style></head><body>
@@ -89,7 +96,8 @@ button:disabled{opacity:.45;cursor:default}
 <section id="tap" hidden><h1>소리를 켜 주세요</h1><button class="go" id="sound">소리 듣기</button></section>
 <section id="end" hidden><h1>끝까지 읽었습니다!</h1><button class="go" id="again">다시 하기</button></section>
 </main>
-<div id="bar"><button id="tolist" hidden>목록으로</button><button id="pause" hidden>일시정지</button><button id="full">전체 화면</button></div>
+<div id="prog" hidden></div>
+<div id="bar"><button id="tolist" hidden>목록으로</button><button id="pause" hidden>일시정지</button><button id="full">전체 화면</button><span id="time" hidden></span></div>
 <img id="logo" src="../logo.png" alt="SG English Mentors">
 </div>
 <script>
@@ -103,12 +111,26 @@ const VIEWS=['load','ask','fail','intro','card','page','tap','end'];
 let BOOK=null,SEL=null,D=null,Q=[],at=-1,timer=0,left=0,t0=0,paused=false,lock=null;
 const A=new Audio();A.preload='auto';
 const playing=()=>at>=0;
-function view(s){for(const k of VIEWS)$(k).hidden=k!==s;const on=s==='card'||s==='page';$('pause').hidden=!on;$('tolist').hidden=!BOOK||!(on||s==='end'||s==='tap')}
+function view(s){for(const k of VIEWS)$(k).hidden=k!==s;const on=s==='card'||s==='page';$('pause').hidden=!on;$('tolist').hidden=!BOOK||!(on||s==='end'||s==='tap');$('prog').hidden=$('time').hidden=!(on||s==='tap')}
 
 // 재생: 듣기 → 혼자 읽기 → 따라 읽기
 function plan(){
   const solo=(D.solo||Math.max(20,Math.round(D.dur*1.6)))*1000,read=[{v:'page',ms:2200},{v:'page',audio:1},{v:'page',ms:1300}];
   return[{v:'card',a:'Listen carefully',b:'잘 들어보세요',ms:3500},...read,{v:'card',a:'Read the text aloud',b:'혼자 소리 내어 읽으세요',ms:4200},{v:'page',ms:solo},{v:'card',a:'Read along',b:'따라 읽으세요',ms:4400},...read]}
+// 재생 바: 듣기·혼자 읽기·따라 읽기 세 구간을 실제 길이에 비례해 보여 준다
+const PART=['듣기','혼자 읽기','따라 읽기'],partOf=k=>k<4?0:k<6?1:2,len=s=>s.audio?D.dur*1000:s.ms;
+const mmss=ms=>{const t=Math.floor(ms/1000);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+let tick=0;
+function bar(){
+  const T=[0,0,0];Q.forEach((s,k)=>T[partOf(k)]+=len(s));
+  $('prog').innerHTML=PART.map((p,k)=>`<div style="flex:${Math.round(T[k])} 1 0">${p}<i><u></u></i></div>`).join('');
+  clearInterval(tick);tick=setInterval(()=>draws(T),150)}
+function draws(T){
+  if(!playing())return;
+  const s=Q[at],c=partOf(at),now=s.audio?Math.min(A.currentTime*1000,len(s)):Math.min(s.ms,s.ms-left+(paused?0:performance.now()-t0));
+  let part=now,all=now;for(let k=0;k<at;k++){all+=len(Q[k]);if(partOf(k)===c)part+=len(Q[k])}
+  [...$('prog').children].forEach((d,k)=>{d.className=k===c?'on':'';d.querySelector('u').style.width=(k<c?100:k>c?0:Math.min(100,part/T[k]*100))+'%'});
+  $('time').textContent=mmss(all)+' / '+mmss(T[0]+T[1]+T[2])}
 function fit(){
   const p=$('page'),t=$('pt');let hi=Math.max(18,Math.min(innerWidth*.031,innerHeight*.056)),lo=16;
   if(innerWidth<700)hi=Math.max(hi,20);
@@ -116,7 +138,7 @@ function fit(){
 function wait(ms){clearTimeout(timer);left=ms;t0=performance.now();timer=setTimeout(step,ms)}
 function step(){
   at++;const s=Q[at];
-  if(!s){at=-1;sleepOk();view('end');return}
+  if(!s){at=-1;clearInterval(tick);sleepOk();view('end');return}
   if(s.v==='card'){$('c1').textContent=s.a;$('c2').textContent=s.b}
   view(s.v);if(s.v==='page')fit();
   if(s.audio){A.currentTime=0;A.play().catch(()=>{if(playing()&&!paused)view('tap')})}else wait(s.ms)}
@@ -127,14 +149,14 @@ function toggle(){
   if(!playing())return;const s=Q[at];
   if(paused){setPaused(false);if(s.audio)A.play().catch(()=>view('tap'));else wait(left);awake()}
   else{setPaused(true);if(s.audio)A.pause();else{clearTimeout(timer);left=Math.max(0,left-(performance.now()-t0))}}}
-function stop(){clearTimeout(timer);at=-1;A.pause();setPaused(false);sleepOk()}
+function stop(){clearTimeout(timer);clearInterval(tick);at=-1;A.pause();setPaused(false);sleepOk()}
 async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
 function sleepOk(){try{lock?.release()}catch{}lock=null}
 function start(){
   stop();
   // 휴대폰에서 나중에 소리가 막히지 않도록 누르는 순간 한 번 재생해 둔다
   A.muted=true;const p=A.play();const done=()=>{A.pause();A.currentTime=0;A.muted=false};
-  (p||Promise.resolve()).then(done,done).then(()=>{Q=plan();at=-1;awake();step()})}
+  (p||Promise.resolve()).then(done,done).then(()=>{Q=plan();at=-1;bar();awake();step()})}
 function setUnit(d){
   D=d;$('pt').textContent=(d.title?d.title+'\n':'')+d.text;
   if(!d.url){const b=atob(d.audio),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);d.url=URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}));d.audio=''}
