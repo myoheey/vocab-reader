@@ -29,6 +29,8 @@ p{margin:0 0 1.6em;font-size:clamp(16px,min(2.5cqw,5cqh),32px);word-break:keep-a
 #bl button[aria-pressed=true]{background:#404600;border-color:#404600;color:#fff}
 @media(max-width:700px){#bl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}#bl.wide{grid-template-columns:repeat(3,minmax(0,1fr))}#bl button{min-width:0;padding:0 4px}#intro{padding-bottom:80px}}
 /* 만들기 */
+.tabs{display:flex;gap:20px;margin-bottom:18px;font-size:17px}.tabs a{color:#404600}
+
 #make{max-width:1080px;margin:auto;padding:28px 20px 60px}
 #make h1{font-size:32px;margin:0 0 20px}#make h2{font-size:22px;margin:0}
 #make p{font-size:16px;margin:8px 0 0}
@@ -53,6 +55,7 @@ button:disabled{opacity:.45;cursor:default}
 @media(max-width:700px){.cols{grid-template-columns:minmax(0,1fr);gap:18px}#make textarea{height:240px}.it{grid-template-columns:minmax(0,1fr)}#make #q{width:100%}}
 </style></head><body>
 <div id="make" hidden>
+<nav class="tabs"><b>단어 읽기</b><a href="read/">지문 읽기</a></nav>
 <h1>단어 읽기 링크 만들기</h1>
 <form id="login" hidden><label for="pw">비밀번호</label><div class="row"><input id="pw" type="password" autocomplete="current-password" style="max-width:260px"><button class="b1">들어가기</button></div><p id="lmsg" role="status"></p></form>
 <div id="panel" hidden>
@@ -146,7 +149,7 @@ async function route(){
 // 만들기
 let ITEMS=[],PW='',BOOKS=false;
 const store={get(){try{return localStorage.getItem('vocab-pw')||''}catch{return''}},set(v){try{localStorage.setItem('vocab-pw',v)}catch{}}};
-const ERR={password:'비밀번호가 맞지 않습니다.',nopassword:'앱스 스크립트 첫 부분의 PASSWORD를 아직 바꾸지 않았습니다.',bad:'입력한 내용을 저장할 수 없습니다. 빈칸과 링크 이름을 확인해 주세요.',noapi:'아직 시트와 연결되지 않았습니다. 앱스 스크립트를 배포한 뒤 주소를 넣어 주세요.'};
+const ERR={password:'비밀번호가 맞지 않습니다.',nopassword:'앱스 스크립트의 스크립트 속성에 PASSWORD가 없습니다.',bad:'입력한 내용을 저장할 수 없습니다. 빈칸과 링크 이름을 확인해 주세요.',noapi:'아직 시트와 연결되지 않았습니다. 앱스 스크립트를 배포한 뒤 주소를 넣어 주세요.'};
 const why=e=>ERR[e?.message]||'시트에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
 const base=location.href.split('#')[0].replace(/index\.html$/,'');
 const linkOf=n=>base+'#'+encodeURIComponent(n);
