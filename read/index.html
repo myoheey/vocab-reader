@@ -109,7 +109,25 @@ const $=id=>document.getElementById(id);
 const norm=s=>s.normalize('NFC').trim().replace(/\s+/g,'-').toLowerCase();
 const VIEWS=['load','ask','fail','intro','card','page','tap','end'];
 let BOOK=null,SEL=null,D=null,Q=[],at=-1,timer=0,left=0,t0=0,paused=false,lock=null;
-const A=new Audio();A.preload='auto';
+// 소리: 파일을 미리 전부 풀어 두고 오디오 시계로 재생한다. 되감기나 길이 추정이 없어 기기마다 똑같이 나온다
+let AC=null,BUF=null,src=null,off=0,from=0;
+const pos=()=>src?Math.min(BUF.duration,off+AC.currentTime-from):off;
+function decode(b64){
+  const b=atob(b64),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);
+  const C=window.OfflineAudioContext||window.webkitOfflineAudioContext,c=new C(1,44100,44100);
+  return new Promise((ok,no)=>{const p=c.decodeAudioData(u.buffer,ok,no);p?.catch?.(no)})}
+function sound(){
+  const n=AC.createBufferSource();n.buffer=BUF;n.connect(AC.destination);
+  n.onended=()=>{if(src!==n)return;src=null;off=0;if(playing()&&Q[at]?.audio)step()};
+  src=n;from=AC.currentTime;n.start(0,off)}
+function hush(){if(!src)return;const n=src;off=pos();src=null;try{n.stop()}catch{}n.disconnect()}
+// 누르는 순간에 불러야 휴대폰에서 소리가 열린다
+function unlock(){
+  if(!AC){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+    AC=new(window.AudioContext||window.webkitAudioContext)()}
+  const n=AC.createBufferSource();n.buffer=AC.createBuffer(1,1,22050);n.connect(AC.destination);n.start(0);
+  return Promise.race([Promise.resolve(AC.resume()).catch(()=>{}),new Promise(f=>setTimeout(f,800))])}
+const hear=()=>{if(AC.state==='running')sound();else view('tap')};
 const playing=()=>at>=0;
 function view(s){for(const k of VIEWS)$(k).hidden=k!==s;const on=s==='card'||s==='page';$('pause').hidden=!on;$('tolist').hidden=!BOOK||!(on||s==='end'||s==='tap');$('prog').hidden=$('time').hidden=!(on||s==='tap')}
 
@@ -127,7 +145,7 @@ function bar(){
   clearInterval(tick);tick=setInterval(()=>draws(T),150)}
 function draws(T){
   if(!playing())return;
-  const s=Q[at],c=partOf(at),now=s.audio?Math.min(A.currentTime*1000,len(s)):Math.min(s.ms,s.ms-left+(paused?0:performance.now()-t0));
+  const s=Q[at],c=partOf(at),now=s.audio?pos()*1000:Math.min(s.ms,s.ms-left+(paused?0:performance.now()-t0));
   let part=now,all=now;for(let k=0;k<at;k++){all+=len(Q[k]);if(partOf(k)===c)part+=len(Q[k])}
   [...$('prog').children].forEach((d,k)=>{d.className=k===c?'on':'';d.querySelector('u').style.width=(k<c?100:k>c?0:Math.min(100,part/T[k]*100))+'%'});
   $('time').textContent=mmss(all)+' / '+mmss(T[0]+T[1]+T[2])}
@@ -141,26 +159,23 @@ function step(){
   if(!s){at=-1;clearInterval(tick);sleepOk();view('end');return}
   if(s.v==='card'){$('c1').textContent=s.a;$('c2').textContent=s.b}
   view(s.v);if(s.v==='page')fit();
-  if(s.audio){A.currentTime=0;A.play().catch(()=>{if(playing()&&!paused)view('tap')})}else wait(s.ms)}
-A.onended=()=>{if(playing()&&Q[at]?.audio)step()};
-$('sound').onclick=()=>{A.currentTime=0;A.play().then(()=>{view('page');fit()}).catch(()=>{})};
+  if(s.audio){off=0;hear()}else wait(s.ms)}
+$('sound').onclick=()=>unlock().then(()=>{if(!playing()||src||AC.state!=='running')return;view('page');fit();sound()});
 function setPaused(p){paused=p;$('pause').textContent=p?'계속하기':'일시정지'}
 function toggle(){
   if(!playing())return;const s=Q[at];
-  if(paused){setPaused(false);if(s.audio)A.play().catch(()=>view('tap'));else wait(left);awake()}
-  else{setPaused(true);if(s.audio)A.pause();else{clearTimeout(timer);left=Math.max(0,left-(performance.now()-t0))}}}
-function stop(){clearTimeout(timer);clearInterval(tick);at=-1;A.pause();setPaused(false);sleepOk()}
+  if(paused){setPaused(false);t0=performance.now();const k=at;awake();unlock().then(()=>{if(at!==k||paused)return;if(s.audio){if(!src)hear()}else wait(left)})}
+  else{setPaused(true);if(s.audio)hush();else{clearTimeout(timer);left=Math.max(0,left-(performance.now()-t0))}}}
+function stop(){run++;clearTimeout(timer);clearInterval(tick);at=-1;hush();off=0;setPaused(false);sleepOk()}
 async function awake(){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
 function sleepOk(){try{lock?.release()}catch{}lock=null}
+let run=0;
 function start(){
   stop();
-  // 휴대폰에서 나중에 소리가 막히지 않도록 누르는 순간 한 번 재생해 둔다
-  A.muted=true;const p=A.play();const done=()=>{A.pause();A.currentTime=0;A.muted=false};
-  (p||Promise.resolve()).then(done,done).then(()=>{Q=plan();at=-1;bar();awake();step()})}
-function setUnit(d){
-  D=d;$('pt').textContent=(d.title?d.title+'\n':'')+d.text;
-  if(!d.url){const b=atob(d.audio),u=new Uint8Array(b.length);for(let k=0;k<b.length;k++)u[k]=b.charCodeAt(k);d.url=URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}));d.audio=''}
-  return new Promise((ok,no)=>{A.onloadedmetadata=()=>{D.dur=isFinite(A.duration)?A.duration:45;ok()};A.onerror=()=>no(Error('audio'));A.src=d.url;A.load()})}
+  const me=++run;unlock().then(()=>{if(me!==run)return;Q=plan();at=-1;bar();awake();step()})}
+async function setUnit(d,ok=()=>true){
+  const buf=await decode(d.audio);if(!ok())return;
+  stop();D=d;BUF=buf;d.dur=buf.duration;$('pt').textContent=(d.title?d.title+'\n':'')+d.text}
 
 // 시트와 주고받기
 async function once(q){
@@ -177,7 +192,7 @@ function openBook(){
 async function choose(x,b){
   SEL=x;for(const o of $('bl').children)o.setAttribute('aria-pressed',o===b);
   $('start').disabled=true;$('start').textContent='불러오는 중';
-  try{const d=x.d||(x.d=await call({name:x.name}));if(!d.ok)throw Error('empty');if(SEL!==x)return;await setUnit(d);if(SEL!==x)return;$('start').disabled=false;$('start').textContent='시작하기'}
+  try{const d=x.d||(x.d=await call({name:x.name}));if(!d.ok)throw Error('empty');if(SEL!==x)return;await setUnit(d,()=>SEL===x);if(SEL!==x)return;$('start').disabled=false;$('start').textContent='시작하기'}
   catch{x.d=null;if(SEL===x)view('fail')}}
 // 읽기 요청이 실패하면(동시 접속 한도 등) 간격을 흩어 다시 시도한다. 저장은 다시 보내지 않는다
 const TRIES=6,LIMIT=60000;
@@ -197,7 +212,7 @@ async function route(){
   $('lt').textContent='지문을 불러오는 중입니다.';view('load');let d;
   try{d=await call({name:key});if(hash!==location.hash)return;
     if(d.ok&&d.items){BOOK=d;openBook();return}
-    if(d.ok&&d.audio){await setUnit(d);if(hash===location.hash)view('intro');return}}
+    if(d.ok&&d.audio){await setUnit(d,()=>hash===location.hash);if(hash===location.hash)view('intro');return}}
   catch{if(hash===location.hash)view('fail');return}
   $('askm').textContent=`'${key}' 이름의 지문이 없습니다. 링크를 다시 확인해 주세요.`;view('ask')}
 $('start').onclick=()=>{if(!$('start').disabled)start()};$('again').onclick=start;
